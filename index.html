@@ -8,9 +8,11 @@
   <meta property="og:title" content="Portal Asesmen 14 Mapel — SMP Eka Sakti">
   <meta property="og:description" content="Pantau partisipasi pengerjaan 14 mata pelajaran dan daftar murid secara real-time.">
   <meta property="og:type" content="website">
- <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
+  <link rel="preconnect" href="https://script.google.com">
+  <link rel="preconnect" href="https://script.googleusercontent.com">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     body {
@@ -555,9 +557,10 @@
 
   <script>
     // =========================================================================
-    // TEMPEL URL WEB APP (/exec) GOOGLE APPS SCRIPT ANDA DI BARIS BAWAH INI:
+    // URL WEB APP (/exec) GOOGLE APPS SCRIPT
     // =========================================================================
     const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbwd8aWHhvVzf2qsRKN6kfp4YBR2OC9oWVppJ4L10cBsL7TcKHRoIHO1qdlIsXzFFhLq/exec';
+    const LOCAL_CACHE_KEY = 'EKSAKTI_DASHBOARD_CACHE_V1';
 
     const MAPEL_LIST = [
       'BAHASA INDONESIA', 'PAIBP', 'PKN', 'PJOK', 'IPA', 'INFORMATIKA',
@@ -576,7 +579,26 @@
     let chartMapelCompareInstance = null;
     let chartSoalInstance = null;
 
-    // Penghubung universal GitHub Pages <-> Google Apps Script API
+    function saveLocalCache(dataObj) {
+      try {
+        localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(dataObj));
+      } catch (e) {}
+    }
+
+    // Pengambilan data awal via GET (lebih cepat 1 tahap dibanding POST)
+    async function fetchPublicDataFast() {
+      const response = await fetch(GAS_API_URL, { method: 'GET' });
+      if (!response.ok) {
+        throw new Error('Gagal terhubung ke server Google Apps Script (HTTP ' + response.status + ')');
+      }
+      const json = await response.json();
+      if (!json.ok) {
+        throw new Error(json.error || 'Terjadi kesalahan pada server.');
+      }
+      return json.data;
+    }
+
+    // Penghubung universal GitHub Pages <-> Google Apps Script API (POST)
     async function callGasApi(payloadObj) {
       if (!GAS_API_URL || GAS_API_URL.indexOf('http') !== 0) {
         throw new Error('GAS_API_URL belum diisi di file index.html.');
@@ -613,10 +635,10 @@
         aMapel.innerHTML += `<option value="${m}">${m}</option>`;
       });
 
-      // 1. Tampilkan instan (< 0,2 detik) jika sudah pernah dibuka sebelumnya di perangkat ini
+      // 1. Tampilkan instan (< 0,2 detik) jika perangkat sudah pernah membuka portal
       let hasLocalCache = false;
       try {
-        const cachedStr = localStorage.getItem('EKSAKTI_DASHBOARD_CACHE_V1');
+        const cachedStr = localStorage.getItem(LOCAL_CACHE_KEY);
         if (cachedStr) {
           storeData = JSON.parse(cachedStr);
           document.getElementById('initialLoader').classList.add('hidden');
@@ -627,21 +649,22 @@
         }
       } catch (e) {}
 
-      // 2. Ambil data terbaru di latar belakang dari Google Apps Script
+      // 2. Ambil data terbaru dari Google Apps Script
       try {
-        const res = await callGasApi({ action: 'getPublicDashboardData' });
-        storeData = res.data;
-        try {
-          localStorage.setItem('EKSAKTI_DASHBOARD_CACHE_V1', JSON.stringify(res.data));
-        } catch (e) {}
+        const freshData = await fetchPublicDataFast();
+        storeData = freshData;
+        saveLocalCache(freshData);
         document.getElementById('initialLoader').classList.add('hidden');
         document.getElementById('mainApp').classList.remove('hidden');
-        applyRoleUI('GURU');
+        if (!hasLocalCache) {
+          applyRoleUI('GURU');
+        }
         refreshAllViews();
       } catch (err) {
         if (!hasLocalCache) {
           document.getElementById('initialLoaderMsg').innerHTML =
-          `<span class="text-rose-600 font-bold">Gagal memuat data: ${err.message}</span>`;
+            `<span class="text-rose-600 font-bold">Gagal memuat data: ${err.message}</span>`;
+        }
       }
     });
 
@@ -731,6 +754,7 @@
         btn.innerHTML = '<span>Buka Akses</span><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>';
 
         storeData = res.result.data;
+        saveLocalCache(storeData);
         closeLoginModal();
         applyRoleUI(res.result.role);
         refreshAllViews();
@@ -834,6 +858,7 @@
           mapelName: mapelName
         });
         storeData = res.data;
+        saveLocalCache(storeData);
         refreshAllViews();
         alert(`Data ujian "${sheetName}" berhasil dihapus.`);
       } catch (err) {
@@ -990,6 +1015,11 @@
     }
 
     function renderCharts(rombelMap, doneCount, missingCount, selectedMapel) {
+      if (typeof Chart === 'undefined') {
+        setTimeout(() => renderCharts(rombelMap, doneCount, missingCount, selectedMapel), 150);
+        return;
+      }
+
       const labels = Object.keys(rombelMap).sort();
       const ctxRombel = document.getElementById('chartRombel').getContext('2d');
       if (chartRombelInstance) chartRombelInstance.destroy();
@@ -1300,6 +1330,7 @@
           inp.value = '';
           document.getElementById('adminFileLabel').innerText = 'Ketuk untuk memilih file jawaban (.xlsx)';
           storeData = res.data;
+          saveLocalCache(storeData);
           refreshAllViews();
           if (jenjang !== 'ALL') {
             setJenjangFilter(jenjang);
@@ -1324,6 +1355,7 @@
           resetData: isReset
         });
         storeData = res.data;
+        saveLocalCache(storeData);
         refreshAllViews();
         alert(isReset ? 'Seluruh sheet hasil ujian berhasil dihapus.' : 'Pengaturan sistem berhasil disimpan.');
       } catch (err) {
