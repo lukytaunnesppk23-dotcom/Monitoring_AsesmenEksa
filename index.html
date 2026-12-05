@@ -8,83 +8,336 @@
   <meta property="og:title" content="Portal Asesmen 14 Mapel — SMP Eka Sakti">
   <meta property="og:description" content="Pantau partisipasi pengerjaan 14 mata pelajaran dan daftar murid secara real-time.">
   <meta property="og:type" content="website">
+  <meta name="theme-color" content="#010a2b">
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
   <style>
+    /* =====================================================================
+       DESIGN TOKENS  (roles measured from the reference screenshot)
+       Rebrand later by changing values only — role names stay.
+       ===================================================================== */
+    :root {
+      /* surfaces */
+      --bg:            #010a2b;   /* page */
+      --bg-raised:     #020d36;
+      --surface:       #001038;   /* panels  */
+      --surface-2:     #01123e;   /* nested  */
+      --surface-solid: #07164a;   /* opaque: sticky cells, modal, selects */
+      --border:        rgba(96, 150, 255, .24);
+      --border-soft:   rgba(96, 150, 255, .13);
+      /* text */
+      --text:          #eef3ff;
+      --text-muted:    #a9b8e0;
+      --text-faint:    #8b9bcb;
+      /* accent (nav, primary buttons, focus) */
+      --accent:        #037be9;
+      --accent-deep:   #003fca;
+      --accent-text:   #7cc4ff;
+      /* data palette (bars, stat cards) */
+      --c-blue:   #1e82fc;
+      --c-violet: #9942fd;
+      --c-green:  #1adfac;
+      --c-orange: #fd9512;
+      --c-pink:   #f93098;
+      /* status */
+      --success: #34d399;
+      --warning: #fbbf24;
+      --danger:  #fb7185;
+      /* radius / shadow / type */
+      --r-sm: 10px; --r-md: 14px; --r-lg: 18px;
+      --shadow-panel: 0 14px 34px -14px rgba(0, 0, 0, .65), inset 0 1px 0 rgba(255, 255, 255, .06);
+      --font-ui:      'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    }
+
+    /* ---------- base (also used by print) ---------- */
     body {
-      font-family: 'Plus Jakarta Sans', sans-serif;
-      background-color: #F3F6F4;
+      font-family: var(--font-ui);
+      background-color: #FFFFFF;
       color: #111827;
       overflow-x: hidden;
       -webkit-tap-highlight-color: transparent;
     }
-    .emerald-hero {
-      background: linear-gradient(135deg, #0D5C3B 0%, #147A50 60%, #1B9362 100%);
-      position: relative; overflow: hidden;
-    }
-    .emerald-hero::after {
-      content: ""; position: absolute; top: -40%; right: -15%; width: 260px; height: 260px;
-      background: radial-gradient(circle, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0) 70%);
-      border-radius: 9999px; pointer-events: none;
-    }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
+    /* Safeguard: elements toggled with the "hidden" class by the script must stay hidden */
+    #loginModal.hidden, #mainApp.hidden, #initialLoader.hidden, #privilegedNavTabs.hidden,
+    #panitiaDownloadBtn.hidden, #btnLogoutRole.hidden, #btnOpenLoginModal.hidden,
+    #adminLoader.hidden, #loginError.hidden, .nav-btn.hidden, [id^="view-"].hidden { display: none !important; }
+
+    /* =====================================================================
+       SCREEN THEME — dark navy glassmorphism
+       ===================================================================== */
+    @media screen {
+      html { background: var(--bg); color-scheme: dark; }
+      body { background-color: var(--bg); color: var(--text); font-feature-settings: "cv11", "ss01"; }
+      body::before {
+        content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+        background:
+          radial-gradient(900px 520px at 10% -8%, rgba(3, 123, 233, .30), transparent 62%),
+          radial-gradient(760px 520px at 100% 6%, rgba(153, 66, 253, .20), transparent 62%),
+          radial-gradient(700px 520px at 58% 112%, rgba(26, 223, 172, .10), transparent 62%),
+          linear-gradient(180deg, var(--bg) 0%, var(--bg-raised) 100%);
+      }
+      ::selection { background: rgba(60, 150, 255, .45); color: #fff; }
+      * { scrollbar-width: thin; scrollbar-color: rgba(125, 160, 255, .35) transparent; }
+      html body *, html body ::before, html body ::after { border-color: var(--border-soft); }
+      :focus-visible { outline: 2px solid #5cb0ff; outline-offset: 2px; }
+
+      /* ---------- glass surfaces ---------- */
+      .glass {
+        background: linear-gradient(150deg, rgba(14, 38, 110, .50) 0%, rgba(0, 16, 56, .62) 100%);
+        border: 1px solid var(--border);
+        border-radius: var(--r-lg);
+        box-shadow: var(--shadow-panel);
+        -webkit-backdrop-filter: blur(14px) saturate(125%);
+        backdrop-filter: blur(14px) saturate(125%);
+      }
+      .glass-solid {
+        background: linear-gradient(150deg, #0a1f63 0%, #040f40 100%);
+        border: 1px solid var(--border);
+        border-radius: 22px;
+        box-shadow: 0 30px 70px -20px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .08);
+      }
+      .panel-title { font-family: var(--font-display); font-weight: 700; font-size: 14px; color: var(--text); letter-spacing: -.005em; }
+      .panel-sub   { font-size: 12px; color: var(--text-muted); }
+      .panel-icon  {
+        width: 30px; height: 30px; border-radius: 9px; flex-shrink: 0;
+        display: flex; align-items: center; justify-content: center;
+        color: var(--ic, #7cc4ff); background: rgba(var(--rgb, 3, 123, 233), .18);
+        border: 1px solid rgba(var(--rgb, 3, 123, 233), .35);
+      }
+      .count-pill {
+        font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+        color: var(--accent-text); background: rgba(3, 123, 233, .16); border: 1px solid rgba(3, 123, 233, .35);
+      }
+
+      /* ---------- form controls ---------- */
+      .field {
+        width: 100%; color: var(--text); background: rgba(255, 255, 255, .06);
+        border: 1px solid var(--border); border-radius: var(--r-md);
+        padding: .6rem .9rem; font-size: 13px; font-weight: 500; transition: border-color .15s, box-shadow .15s, background .15s;
+      }
+      .field::placeholder { color: var(--text-faint); }
+      .field:hover { background: rgba(255, 255, 255, .09); }
+      .field:focus { outline: none; border-color: #4aa8ff; box-shadow: 0 0 0 3px rgba(60, 150, 255, .28); }
+      select.field {
+        appearance: none; -webkit-appearance: none; padding-right: 2.2rem; font-weight: 600; cursor: pointer;
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23a9b8e0' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>");
+        background-repeat: no-repeat; background-position: right .8rem center;
+      }
+      select option { background: var(--surface-solid); color: var(--text); }
+      .field-label { display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px; }
+      .field-pill { border-radius: 999px; }
+      input[type="number"].field { -moz-appearance: textfield; }
+
+      /* ---------- buttons ---------- */
+      body .btn { font-family: var(--font-ui); font-size: 13px; font-weight: 600; border-radius: var(--r-md); padding: .62rem 1.05rem; transition: transform .12s, filter .15s, background .15s, box-shadow .15s; cursor: pointer; white-space: nowrap; }
+      .btn:active { transform: scale(.985); }
+      .btn:disabled { opacity: .6; cursor: not-allowed; }
+      .btn-primary { color: #fff; background: linear-gradient(135deg, #1a6ae6 0%, #1d4fe0 100%); box-shadow: 0 8px 22px -8px rgba(3, 123, 233, .85), inset 0 1px 0 rgba(255, 255, 255, .25); }
+      .btn-primary:hover { filter: brightness(1.1); }
+      .btn-success { color: #04231c; background: linear-gradient(135deg, #3ff0c4 0%, #14b891 100%); box-shadow: 0 8px 22px -10px rgba(26, 223, 172, .8); }
+      .btn-success:hover { filter: brightness(1.08); }
+      .btn-glass { color: var(--text); background: rgba(255, 255, 255, .07); border: 1px solid var(--border); }
+      .btn-glass:hover { background: rgba(255, 255, 255, .13); }
+      .btn-danger { color: #fff; background: linear-gradient(135deg, #f43f5e 0%, #be123c 100%); box-shadow: 0 8px 22px -10px rgba(244, 63, 94, .8); }
+      .btn-danger:hover { filter: brightness(1.1); }
+      .btn-danger-soft { color: #fecdd3; background: rgba(244, 63, 94, .14); border: 1px solid rgba(244, 63, 94, .4); }
+      .btn-danger-soft:hover { background: rgba(244, 63, 94, .26); }
+      body .btn-lg { padding: .8rem 1.2rem; font-size: 14px; }
+      body .btn.rounded-full { border-radius: 999px; }
+      .avatar { width: 36px; height: 36px; border-radius: 999px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: #fff; background: linear-gradient(135deg, #1f93ff 0%, #9942fd 100%); box-shadow: 0 0 0 2px rgba(255, 255, 255, .14), 0 6px 16px -6px rgba(90, 120, 255, .9); }
+      .dropzone { border: 2px dashed rgba(100, 180, 255, .45); background: rgba(3, 123, 233, .08); }
+      .dropzone:hover { border-color: #5cb8ff; background: rgba(3, 123, 233, .15); }
+      .spinner { width: 28px; height: 28px; border-radius: 999px; border: 4px solid rgba(100, 170, 255, .25); border-top-color: #5cb8ff; }
+
+      /* ---------- layout ---------- */
+      .sidebar { background: linear-gradient(180deg, rgba(0, 18, 64, .86) 0%, rgba(0, 10, 40, .92) 100%); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-panel); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+      @media (min-width: 1024px) {
+        .sidebar { border-radius: 0; border-width: 0 1px 0 0; box-shadow: 12px 0 40px -20px rgba(0, 0, 0, .7); }
+      }
+      .brand-mark { width: 42px; height: 42px; border-radius: 13px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(135deg, #1f93ff 0%, #5b3df0 100%); box-shadow: 0 8px 22px -8px rgba(60, 120, 255, .9), inset 0 1px 0 rgba(255, 255, 255, .35); }
+      .brand-name { font-family: var(--font-display); font-weight: 800; font-size: 17px; letter-spacing: .01em; color: #fff; line-height: 1.1; }
+      .side-label { font-size: 11.5px; font-weight: 600; color: var(--text-faint); letter-spacing: .02em; }
+
+      /* ---------- navigation (active/inactive classes are toggled by the script) ---------- */
+      body .nav-btn { font-size: 13px; padding: .62rem .85rem; border-radius: 12px; border: 1px solid transparent; text-align: left; transition: background .15s, border-color .15s, box-shadow .15s; }
+      .nav-btn:not(.text-white):hover { background: rgba(255, 255, 255, .07); border-color: var(--border-soft); }
+      .nav-btn.bg-\[\#0F6E48\] { border-color: rgba(120, 190, 255, .55); box-shadow: 0 8px 24px -8px rgba(3, 123, 233, .9), inset 0 1px 0 rgba(255, 255, 255, .28); }
+      .jenjang-pill { border: 1px solid transparent; transition: background .15s, border-color .15s, box-shadow .15s; }
+      .jenjang-pill:not(.text-white):hover { background: rgba(255, 255, 255, .12); border-color: var(--border-soft); }
+      .jenjang-pill.bg-\[\#0F6E48\] { border-color: rgba(120, 190, 255, .55); box-shadow: 0 6px 18px -8px rgba(3, 123, 233, .9); }
+      .role-card { background-clip: padding-box; }
+
+      /* ---------- hero ---------- */
+      .hero { position: relative; overflow: hidden; border-radius: var(--r-lg); border: 1px solid var(--border); box-shadow: var(--shadow-panel); min-height: 232px; isolation: isolate; }
+      .hero-art { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; }
+      .hero::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(1, 10, 43, .93) 0%, rgba(1, 10, 43, .70) 46%, rgba(1, 10, 43, .12) 100%); }
+      .hero-title { font-family: var(--font-display); font-weight: 800; letter-spacing: -.02em; line-height: 1.05; color: #fff; text-shadow: 0 2px 18px rgba(0, 10, 50, .6); }
+      .hero-values { display: flex; flex-wrap: wrap; gap: 6px 0; font-size: 12.5px; font-weight: 500; color: #dbe6ff; }
+      .hero-values span { padding: 0 14px; border-left: 1px solid rgba(255, 255, 255, .35); }
+      .hero-values span:first-child { padding-left: 0; border-left: 0; }
+
+      /* ---------- stat cards (gradient + glow, like the reference) ---------- */
+      .stat-card {
+        position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+        padding: 16px; border-radius: var(--r-lg); color: #fff;
+        background: linear-gradient(140deg, var(--g1) 0%, var(--g2) 100%);
+        border: 1px solid var(--bd);
+        box-shadow: 0 16px 38px -18px var(--glow), inset 0 1px 0 rgba(255, 255, 255, .14);
+      }
+      .stat-card::after { content: ""; position: absolute; width: 150px; height: 150px; right: -50px; top: -60px; border-radius: 999px; background: radial-gradient(circle, rgba(255, 255, 255, .16), transparent 68%); pointer-events: none; }
+      .stat-icon { width: 44px; height: 44px; border-radius: 999px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #fff; background: var(--ic-bg); box-shadow: 0 0 0 4px rgba(255, 255, 255, .08), 0 8px 20px -6px var(--glow); }
+      .stat-label { font-size: 12.5px; font-weight: 600; color: rgba(255, 255, 255, .95); line-height: 1.2; }
+      .stat-value { font-family: var(--font-display); font-weight: 800; font-size: 30px; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: #fff; }
+      .stat-sub   { font-size: 12px; color: rgba(255, 255, 255, .92); }
+      .stat-tag   { display: inline-block; max-width: 100%; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: rgba(255, 255, 255, .16); color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .stat-foot { border-top: 1px solid rgba(255, 255, 255, .18); padding-top: 12px; }
+      .stat-spark { position: absolute; right: 14px; top: 44px; width: 92px; height: 34px; color: var(--spark); opacity: .95; filter: drop-shadow(0 0 6px var(--spark)); pointer-events: none; }
+      .stat-link  { font-size: 12px; font-weight: 700; color: #fff; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255, 255, 255, .5); }
+      .stat-link:hover { text-decoration-color: #fff; }
+      .stat-bar-track { height: 8px; border-radius: 999px; background: rgba(0, 10, 40, .45); overflow: hidden; }
+      #p-progressBar { background: linear-gradient(90deg, #8be9ff, #ffffff); box-shadow: 0 0 12px rgba(160, 230, 255, .7); }
+
+      /* ---------- info / audit list (right panel) ---------- */
+      .info-row { display: flex; align-items: center; gap: 12px; padding: 11px 0; }
+      .info-row + .info-row { border-top: 1px solid var(--border-soft); }
+      .info-ic { width: 34px; height: 34px; border-radius: 999px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #fff; background: var(--ic-bg); box-shadow: 0 6px 16px -6px var(--glow); }
+      .info-title { font-size: 13px; font-weight: 600; color: var(--text); }
+      .info-sub { font-size: 11.5px; color: var(--text-faint); }
+      .info-val { font-family: var(--font-display); font-weight: 800; font-size: 20px; font-variant-numeric: tabular-nums; margin-left: auto; color: var(--text); }
+      .legend-dot { width: 10px; height: 10px; border-radius: 4px; flex-shrink: 0; }
+      .quick-tile { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 8px; border-radius: var(--r-md); background: rgba(255, 255, 255, .05); border: 1px solid var(--border); font-size: 12px; font-weight: 600; color: var(--text); text-align: center; transition: background .15s, transform .12s, border-color .15s; cursor: pointer; }
+      .quick-tile:hover { background: rgba(3, 123, 233, .18); border-color: rgba(100, 180, 255, .5); }
+      .quick-tile:active { transform: scale(.985); }
+
+      /* ---------- initial loader & modal ---------- */
+      #initialLoader h1 { color: #fff; }
+      #loginModal { background: rgba(1, 6, 26, .72); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+
+      /* =====================================================================
+         REMAP of the light Tailwind utilities that the (unchanged) script
+         emits in chips, table rows, matrix cells and active/inactive states
+         ===================================================================== */
+      /* text */
+      body .text-slate-900, body .text-slate-800 { color: #f1f5ff; }
+      body .text-slate-700 { color: #d3def8; }
+      body .text-slate-600 { color: #b6c4e8; }
+      body .text-slate-500 { color: #9fb0da; }
+      body .text-slate-400 { color: #8d9ecf; }
+      body .text-slate-300 { color: #6f82b8; }
+      body .text-\[\#0F6E48\] { color: var(--accent-text); }
+      body .text-emerald-700 { color: #6ee7b7; }
+      body .text-rose-700, body .text-rose-600 { color: #fda4af; }
+      body .text-amber-700 { color: #fcd34d; }
+      body .text-sky-700 { color: #7dd3fc; }
+      /* surfaces */
+      body .bg-white { background-color: rgba(255, 255, 255, .04); }
+      body .bg-\[\#F8FAF9\], body .bg-\[\#F3F6F4\] { background-color: rgba(255, 255, 255, .06); }
+      body .bg-slate-100 { background-color: rgba(148, 170, 255, .14); }
+      body .bg-slate-200 { background-color: rgba(148, 170, 255, .30); }
+      body .bg-slate-300 { background-color: #4b5f94; }
+      body .bg-emerald-50, body .bg-emerald-50\/40, body .bg-emerald-50\/50, body .bg-emerald-50\/60, body .bg-emerald-50\/70 { background-color: rgba(3, 123, 233, .16); }
+      body .bg-emerald-100 { background-color: rgba(3, 123, 233, .26); }
+      body .bg-emerald-500 { background-color: var(--c-green); box-shadow: 0 0 8px rgba(26, 223, 172, .8); }
+      body .bg-rose-50 { background-color: rgba(244, 63, 94, .13); }
+      body .bg-rose-100 { background-color: rgba(244, 63, 94, .22); }
+      body .bg-amber-50 { background-color: rgba(253, 149, 18, .14); }
+      body .bg-amber-100 { background-color: rgba(253, 149, 18, .24); }
+      body .bg-sky-50 { background-color: rgba(56, 189, 248, .14); }
+      body .bg-sky-100 { background-color: rgba(56, 189, 248, .24); }
+      body .bg-\[\#0F6E48\] { background-color: #0a6fdc; background-image: linear-gradient(135deg, #0a6fdc 0%, #0038c4 100%); }
+      body .bg-\[\#0B5537\] { background-color: #0a2a8a; background-image: none; }
+      body .sticky.bg-white { background-color: #0a1a52; }
+      /* borders / rings */
+      body .border-slate-100, body .border-slate-200, body .border-slate-200\/80, body .border-slate-300 { border-color: var(--border); }
+      body .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: var(--border-soft); }
+      body .border-\[\#0F6E48\] { border-color: #3b9bff; }
+      body .border-emerald-200 { border-color: rgba(3, 123, 233, .45); }
+      body .border-rose-200 { border-color: rgba(244, 63, 94, .42); }
+      body .ring-\[\#0F6E48\] { --tw-ring-color: #3b9bff; }
+      /* hover variants */
+      body .hover\:bg-emerald-50\/40:hover { background-color: rgba(3, 123, 233, .20); }
+      body .hover\:bg-rose-50\/40:hover { background-color: rgba(244, 63, 94, .09); }
+      body .hover\:bg-rose-100:hover { background-color: rgba(244, 63, 94, .30); }
+      body .hover\:bg-slate-50:hover { background-color: rgba(255, 255, 255, .05); }
+      body .hover\:bg-\[\#0B5537\]:hover { background-color: #0a2a8a; background-image: linear-gradient(135deg, #0a6fdc 0%, #0038c4 100%); }
+
+      /* ---------- generated content: mapel chips (sidebar) ---------- */
+      #mapelChipsGrid > button { padding: .5rem .7rem; }
+      #mapelChipsGrid > button.border-dashed { opacity: .62; }
+      @media (min-width: 1024px) { #mapelChipsGrid > button { width: 100%; } }
+
+      /* ---------- tables ---------- */
+      .data-table thead th { font-size: 11.5px; font-weight: 600; color: var(--text-faint); letter-spacing: .01em; }
+      #matriksScrollBox { background: rgba(0, 8, 36, .45); border-color: var(--border); }
+      #matriksScrollBox thead th { font-size: 10.5px; letter-spacing: .02em; }
+
+      @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+    }
+
+    /* =====================================================================
+       PRINT — always clean white, with kop surat (unchanged behaviour)
+       ===================================================================== */
     @media print {
       @page { size: A4 landscape; margin: 10mm; }
-      body { background: #FFFFFF !important; color: #000000 !important; }
+      html, body { background: #FFFFFF !important; color: #000000 !important; }
       .no-print { display: none !important; }
+      .app-shell, .main-col { display: block !important; padding: 0 !important; margin: 0 !important; width: 100% !important; max-width: 100% !important; }
       #mainApp { max-width: 100% !important; padding: 0 !important; margin: 0 !important; }
       #view-MATRIKS_MAPEL { display: block !important; }
-      #matriksCard { border: none !important; box-shadow: none !important; padding: 0 !important; }
+      #matriksCard { border: none !important; box-shadow: none !important; padding: 0 !important; background: #FFFFFF !important; }
       #printKopSurat { display: block !important; }
       #printFooterTtd { display: flex !important; }
       #matriksScrollBox { overflow: visible !important; border: none !important; }
       table { width: 100% !important; border-collapse: collapse !important; font-size: 9px !important; }
       th, td { border: 1px solid #334155 !important; padding: 4px 5px !important; position: static !important; }
       thead tr { background-color: #1B365D !important; color: #FFFFFF !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      thead th { background: #1B365D !important; color: #FFFFFF !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     }
   </style>
 </head>
-<body class="antialiased selection:bg-emerald-200 selection:text-emerald-900">
+<body class="antialiased">
 
   <!-- ========================================================= -->
   <!-- 0. LAYAR LOADING AWAL (MEMUAT DATA DASHBOARD GURU MAPEL)   -->
   <!-- ========================================================= -->
   <div id="initialLoader" class="min-h-screen flex flex-col items-center justify-center p-6 text-center no-print">
-    <div class="w-14 h-14 rounded-2xl bg-[#0F6E48] text-white flex items-center justify-center shadow-md shadow-emerald-900/20 mb-4 animate-pulse">
+    <div class="brand-mark mb-4 animate-pulse" style="width:56px;height:56px;border-radius:18px">
       <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5z" />
         <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
       </svg>
     </div>
-    <h1 class="text-lg font-extrabold text-slate-900">SMP EKA SAKTI</h1>
+    <h1 class="text-lg font-extrabold">SMP EKA SAKTI</h1>
     <p id="initialLoaderMsg" class="text-xs text-slate-500 mt-1">Menghubungkan ke server data asesmen...</p>
   </div>
 
   <!-- ========================================================= -->
   <!-- 1. MODAL LOGIN PANITIA & ADMIN IT (MUNCUL SAAT DIKLIK)    -->
   <!-- ========================================================= -->
-  <div id="loginModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 no-print">
-    <div class="w-full max-w-md bg-white rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-200/80 relative">
-      <button type="button" onclick="closeLoginModal()" class="absolute top-5 right-5 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition" title="Tutup">
+  <div id="loginModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 no-print">
+    <div class="glass-solid w-full max-w-md p-6 sm:p-8 relative">
+      <button type="button" onclick="closeLoginModal()" class="btn btn-glass absolute top-5 right-5 w-8 h-8 !p-0 rounded-full flex items-center justify-center" title="Tutup" aria-label="Tutup">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
       </button>
 
       <div class="text-center mb-6">
-        <span class="text-[10px] font-bold uppercase tracking-widest text-[#0F6E48] bg-emerald-50 px-3 py-1 rounded-full">
-          Akses Pengelola Ujian
-        </span>
-        <h2 class="text-xl font-extrabold text-slate-900 mt-2">Login Panitia / Admin IT</h2>
+        <span class="count-pill">Akses Pengelola Ujian</span>
+        <h2 class="text-xl font-extrabold text-slate-900 mt-3" style="font-family:var(--font-display)">Login Panitia / Admin IT</h2>
         <p class="text-xs text-slate-500 mt-1">Masuk untuk unduh Excel, cetak leger, atau unggah nilai</p>
       </div>
 
       <div class="mb-5">
-        <label class="block text-xs font-bold text-slate-600 mb-2">Pilih Hak Akses</label>
+        <label class="field-label">Pilih Hak Akses</label>
         <div class="grid grid-cols-2 gap-2.5 sm:gap-3">
           <button type="button" onclick="selectRole('PANITIA')" id="roleBtn-PANITIA" class="role-card border-2 border-[#0F6E48] bg-emerald-50/60 rounded-2xl p-3 sm:p-3.5 text-left transition active:scale-[0.98]">
             <div class="flex items-center justify-between mb-1.5">
@@ -112,11 +365,11 @@
 
       <form onsubmit="handleLogin(event)" class="space-y-4">
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1.5">Kata Sandi Akses</label>
-          <input type="password" id="loginPass" required placeholder="Masukkan kata sandi..." class="w-full bg-[#F8FAF9] border border-slate-200 rounded-2xl px-4 py-3 text-base font-medium focus:outline-none focus:ring-2 focus:ring-[#0F6E48]">
+          <label class="field-label" for="loginPass">Kata Sandi Akses</label>
+          <input type="password" id="loginPass" required placeholder="Masukkan kata sandi..." class="field" style="font-size:16px;padding:.75rem 1rem">
         </div>
         <p id="loginError" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 px-3 py-2.5 rounded-xl"></p>
-        <button type="submit" id="btnLogin" class="w-full bg-[#0F6E48] hover:bg-[#0B5537] active:scale-[0.99] text-white font-bold py-3.5 rounded-2xl transition shadow-md shadow-emerald-900/15 flex items-center justify-center gap-2 text-sm sm:text-base">
+        <button type="submit" id="btnLogin" class="btn btn-primary btn-lg w-full flex items-center justify-center gap-2">
           <span>Buka Akses</span>
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
         </button>
@@ -127,433 +380,697 @@
   <!-- ========================================================= -->
   <!-- 2. APLIKASI UTAMA (LANGSUNG TERBUKA UNTUK GURU MAPEL)     -->
   <!-- ========================================================= -->
-  <div id="mainApp" class="hidden max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6">
-    
-    <!-- Top Navbar -->
-    <header class="bg-white rounded-3xl p-4 sm:px-6 border border-slate-200/80 shadow-xs mb-4 sm:mb-6 no-print">
-      <div class="flex items-start sm:items-center justify-between gap-3">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-2xl bg-[#0F6E48] text-white flex items-center justify-center shrink-0">
+  <div id="mainApp" class="hidden">
+    <div class="app-shell lg:flex lg:items-start">
+
+      <!-- ===================== SIDEBAR ===================== -->
+      <aside id="sidebar" class="sidebar no-print m-3 sm:m-4 lg:m-0 lg:w-[276px] lg:shrink-0 lg:sticky lg:top-0 lg:h-screen flex flex-col">
+
+        <div class="flex items-center gap-3 px-4 pt-4 pb-3 lg:px-5 lg:pt-6 lg:pb-4">
+          <span class="brand-mark">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5z" /><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" /></svg>
-          </div>
-          <div>
-            <div class="flex flex-wrap items-center gap-1.5">
-              <h1 class="text-sm sm:text-lg font-extrabold text-slate-900 leading-tight">SMP Eka Sakti</h1>
-              <span id="activeRoleBadge" class="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-emerald-100 text-[#0F6E48]">GURU MAPEL</span>
-            </div>
-            <p class="text-[11px] sm:text-xs text-slate-500 mt-0.5">Kampus Birrul Walidain • Update: <span id="navTanggal" class="font-medium text-slate-700">-</span></p>
+          </span>
+          <div class="min-w-0">
+            <p class="brand-name">SMP EKA SAKTI</p>
+            <p class="text-[11.5px] text-slate-500 mt-1 leading-tight">Kampus Birrul Walidain</p>
           </div>
         </div>
 
-        <div class="flex items-center gap-2 shrink-0">
-          <button id="btnOpenLoginModal" onclick="openLoginModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold text-[#0F6E48] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 transition">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-            <span>Login Admin / Panitia</span>
+        <!-- Navigasi peran (hanya tampil jika sudah Login sebagai Panitia atau Admin IT) -->
+        <div id="privilegedNavTabs" class="hidden flex flex-row lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible no-scrollbar px-4 pb-3 lg:px-4 lg:pb-4">
+          <p class="side-label hidden lg:block px-2 pb-1">Menu pengelola</p>
+          <button onclick="switchMainTab('DASHBOARD_PANITIA')" id="navBtn-DASHBOARD_PANITIA" class="nav-btn flex items-center gap-2.5 shrink-0 px-4 py-2 text-xs font-bold bg-[#0F6E48] text-white transition">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v5a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm10 0a1 1 0 011-1h4a1 1 0 011 1v2a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zm10-3a1 1 0 011-1h4a1 1 0 011 1v7a1 1 0 01-1 1h-4a1 1 0 01-1-1v-7z"/></svg>
+            <span>Dashboard & Belum Tes</span>
           </button>
-
-          <button id="btnLogoutRole" onclick="logoutToTeacherMode()" class="hidden px-3.5 py-2 rounded-full text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 transition">
-            Keluar Mode Pengelola
+          <button onclick="switchMainTab('MATRIKS_MAPEL')" id="navBtn-MATRIKS_MAPEL" class="nav-btn flex items-center gap-2.5 shrink-0 px-4 py-2 text-xs font-semibold bg-[#F3F6F4] text-slate-700 transition">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 14h18M10 3v18M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z"/></svg>
+            <span>Matriks Kelas & Print Out</span>
+          </button>
+          <button onclick="switchMainTab('ADMIN_INPUT')" id="navBtn-ADMIN_INPUT" class="nav-btn hidden flex items-center gap-2.5 shrink-0 px-4 py-2 text-xs font-semibold bg-[#F3F6F4] text-slate-700 transition">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M16 8l-4-4m0 0L8 8m4-4v12"/></svg>
+            <span>Input & Kelola Mapel (365)</span>
+          </button>
+          <button onclick="switchMainTab('ADMIN_SETTINGS')" id="navBtn-ADMIN_SETTINGS" class="nav-btn hidden flex items-center gap-2.5 shrink-0 px-4 py-2 text-xs font-semibold bg-[#F3F6F4] text-slate-700 transition">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+            <span>Pengaturan</span>
           </button>
         </div>
-      </div>
 
-      <!-- Navigasi Tab (Hanya tampil jika sudah Login sebagai Panitia atau Admin IT) -->
-      <div id="privilegedNavTabs" class="hidden flex items-center gap-2 overflow-x-auto no-scrollbar pt-3.5 mt-3.5 border-t border-slate-100">
-        <button onclick="switchMainTab('DASHBOARD_PANITIA')" id="navBtn-DASHBOARD_PANITIA" class="nav-btn shrink-0 px-4 py-2 rounded-full text-xs font-bold bg-[#0F6E48] text-white transition">
-          Dashboard & Belum Tes
-        </button>
-        <button onclick="switchMainTab('MATRIKS_MAPEL')" id="navBtn-MATRIKS_MAPEL" class="nav-btn shrink-0 px-4 py-2 rounded-full text-xs font-semibold bg-[#F3F6F4] text-slate-700 hover:bg-emerald-50 transition">
-          Matriks Kelas & Print Out
-        </button>
-        <button onclick="switchMainTab('ADMIN_INPUT')" id="navBtn-ADMIN_INPUT" class="nav-btn hidden shrink-0 px-4 py-2 rounded-full text-xs font-semibold bg-[#F3F6F4] text-slate-700 hover:bg-emerald-50 transition">
-          Input & Kelola Mapel (365)
-        </button>
-        <button onclick="switchMainTab('ADMIN_SETTINGS')" id="navBtn-ADMIN_SETTINGS" class="nav-btn hidden shrink-0 px-4 py-2 rounded-full text-xs font-semibold bg-[#F3F6F4] text-slate-700 hover:bg-emerald-50 transition">
-          Pengaturan
-        </button>
-      </div>
-    </header>
-
-    <!-- ======================================================= -->
-    <!-- VIEW A: DASHBOARD UTAMA (GURU MAPEL / PANITIA / ADMIN)  -->
-    <!-- ======================================================= -->
-    <div id="view-DASHBOARD_PANITIA" class="space-y-4 sm:space-y-6 no-print">
-      
-      <div class="bg-white p-4 sm:px-5 rounded-3xl border border-slate-200/80 shadow-xs space-y-3.5 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 lg:flex lg:items-center lg:gap-4">
-          <div>
-            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Mata Pelajaran (14 Mapel)</label>
-            <select id="pMapelFilter" onchange="updateDashboard()" class="w-full bg-emerald-50/70 border border-emerald-200 text-[#0F6E48] rounded-2xl sm:rounded-full px-3.5 py-2.5 sm:py-2 text-sm sm:text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0F6E48]">
-              <option value="ALL">Semua Mata Pelajaran (14 Mapel)</option>
-            </select>
+        <!-- Status 14 mata pelajaran -->
+        <div class="flex flex-col px-4 pb-4 pt-1 lg:px-4 lg:flex-1 lg:min-h-0 lg:border-t" style="border-color:var(--border-soft)">
+          <div class="flex items-center justify-between gap-2 mb-2.5 lg:pt-4">
+            <h3 class="side-label">Status 14 mata pelajaran</h3>
+            <span id="mapelTersediaCount" class="count-pill">0 / 14 Terisi</span>
           </div>
-
-          <div>
-            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Filter Jenjang Kelas</label>
-            <div class="grid grid-cols-4 gap-1.5">
-              <button onclick="setJenjangFilter('ALL')" id="jenjangPill-ALL" class="jenjang-pill py-2 sm:py-1.5 px-2 sm:px-3.5 rounded-xl sm:rounded-full text-xs font-bold bg-[#0F6E48] text-white transition text-center">Semua</button>
-              <button onclick="setJenjangFilter('7')" id="jenjangPill-7" class="jenjang-pill py-2 sm:py-1.5 px-2 sm:px-3.5 rounded-xl sm:rounded-full text-xs font-semibold bg-[#F3F6F4] text-slate-700 hover:bg-emerald-50 transition text-center">Kls 7</button>
-              <button onclick="setJenjangFilter('8')" id="jenjangPill-8" class="jenjang-pill py-2 sm:py-1.5 px-2 sm:px-3.5 rounded-xl sm:rounded-full text-xs font-semibold bg-[#F3F6F4] text-slate-700 hover:bg-emerald-50 transition text-center">Kls 8</button>
-              <button onclick="setJenjangFilter('9')" id="jenjangPill-9" class="jenjang-pill py-2 sm:py-1.5 px-2 sm:px-3.5 rounded-xl sm:rounded-full text-xs font-semibold bg-[#F3F6F4] text-slate-700 hover:bg-emerald-50 transition text-center">Kls 9</button>
-            </div>
-          </div>
+          <div id="mapelChipsGrid" class="flex sm:grid sm:grid-cols-3 md:grid-cols-4 lg:flex lg:flex-col gap-2 overflow-x-auto lg:overflow-x-visible lg:overflow-y-auto lg:flex-1 lg:min-h-0 no-scrollbar pb-1"></div>
         </div>
 
-        <a id="panitiaDownloadBtn" href="#" target="_blank" class="hidden w-full lg:w-auto inline-flex items-center justify-center gap-2 bg-[#0F6E48] hover:bg-[#0B5537] active:scale-[0.99] text-white text-xs font-bold px-5 py-3 sm:py-2.5 rounded-2xl sm:rounded-full transition">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-          <span>Unduh Rekap Excel (.xlsx)</span>
-        </a>
-      </div>
-
-      <div class="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs">
-        <div class="flex items-center justify-between mb-3">
-          <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Status 14 Mata Pelajaran</h3>
-          <span id="mapelTersediaCount" class="text-[11px] font-bold text-[#0F6E48] bg-emerald-50 px-2.5 py-0.5 rounded-full">0 / 14 Terisi</span>
+        <div class="hidden lg:flex items-center gap-2 px-5 py-3.5 text-[11px] text-slate-400 border-t" style="border-color:var(--border-soft)">
+          <span class="w-2 h-2 rounded-full" style="background:var(--c-green);box-shadow:0 0 8px var(--c-green)"></span>
+          Data tersinkron dari Google Sheets
         </div>
-        <div id="mapelChipsGrid" class="flex sm:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 overflow-x-auto no-scrollbar pb-1"></div>
-      </div>
+      </aside>
 
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-        <div class="lg:col-span-4 emerald-hero rounded-3xl p-5 sm:p-6 text-white shadow-md flex flex-col justify-between">
-          <div>
-            <div class="flex items-center justify-between gap-2 mb-3">
-              <span class="text-[11px] font-semibold uppercase tracking-wider text-emerald-100">Partisipasi Asesmen</span>
-              <span id="p-jenjangBadge" class="bg-white/15 px-2.5 py-0.5 rounded-full text-[11px] font-bold truncate max-w-[160px]">Semua Kelas</span>
-            </div>
-            <h2 id="p-pct" class="text-4xl sm:text-5xl font-extrabold tracking-tight mb-1">0.0%</h2>
-            <p class="text-xs text-emerald-100/90">
-              <strong id="p-done" class="text-white">0</strong> dari <strong id="p-total" class="text-white">0</strong> entri asesmen telah dikerjakan.
-            </p>
-          </div>
+      <!-- ===================== KOLOM UTAMA ===================== -->
+      <main class="main-col flex-1 min-w-0 px-3 sm:px-4 lg:px-6 pb-8 lg:pt-5">
+        <div class="max-w-[1400px] mx-auto">
 
-          <div class="mt-5 sm:mt-6">
-            <div class="w-full bg-black/20 rounded-full h-2.5 mb-2 overflow-hidden">
-              <div id="p-progressBar" class="bg-white h-2.5 rounded-full transition-all duration-500" style="width: 0%"></div>
-            </div>
-            <div class="flex justify-between text-[11px] text-emerald-100">
-              <span>Rata-rata: <strong id="p-avgScore" class="text-white">0</strong></span>
-              <span>Belum Tes: <strong id="p-missingCount" class="text-amber-200">0</strong></span>
-            </div>
-          </div>
-        </div>
-
-        <div class="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
-          <div class="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs flex items-start justify-between">
-            <div class="min-w-0 pr-2">
-              <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">Nilai Tertinggi</span>
-              <p id="stat-maxVal" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">0</p>
-              <p id="stat-maxName" class="text-xs font-bold text-slate-700 mt-1 truncate">-</p>
-              <p id="stat-maxClass" class="text-[11px] text-slate-400 truncate">-</p>
-            </div>
-            <div class="w-10 h-10 rounded-2xl bg-emerald-100 text-[#0F6E48] flex items-center justify-center shrink-0">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/></svg>
-            </div>
-          </div>
-
-          <div class="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs flex items-start justify-between">
-            <div class="min-w-0 pr-2">
-              <span class="text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full">Nilai Terendah</span>
-              <p id="stat-minVal" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">0</p>
-              <p id="stat-minName" class="text-xs font-bold text-slate-700 mt-1 truncate">-</p>
-              <p id="stat-minClass" class="text-[11px] text-slate-400 truncate">-</p>
-            </div>
-            <div class="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6"/></svg>
-            </div>
-          </div>
-
-          <div class="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs flex items-start justify-between">
-            <div>
-              <span class="text-[10px] font-bold uppercase tracking-wider text-rose-700 bg-rose-50 px-2.5 py-0.5 rounded-full">Tidak Mengerjakan</span>
-              <p id="stat-missingVal" class="text-2xl sm:text-3xl font-extrabold text-rose-600 mt-2">0</p>
-              <p class="text-xs font-medium text-slate-600 mt-1">Murid belum setor jawaban</p>
-              <button onclick="scrollToMissing()" class="text-xs font-bold text-[#0F6E48] hover:underline mt-1 inline-block">Lihat daftar di bawah &darr;</button>
-            </div>
-            <div class="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-            </div>
-          </div>
-
-          <div class="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs flex items-start justify-between">
-            <div>
-              <span class="text-[10px] font-bold uppercase tracking-wider text-sky-700 bg-sky-50 px-2.5 py-0.5 rounded-full">Informasi & Audit</span>
-              <div class="mt-2 space-y-1 text-xs text-slate-600">
-                <p>• Auto-Match Typo: <strong id="stat-fuzzyCount" class="text-slate-900">0</strong></p>
-                <p>• Salah Pilih Kelas: <strong id="stat-wrongClassCount" class="text-amber-700">0</strong></p>
-                <p>• Master Dapodik: <strong id="stat-masterTotal" class="text-slate-900">0</strong> murid</p>
+          <!-- Top bar -->
+          <header class="glass no-print mb-4 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="panel-icon"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg></span>
+              <div class="min-w-0">
+                <h2 class="panel-title">Dashboard asesmen</h2>
+                <p class="panel-sub">Kampus Birrul Walidain • Update: <span id="navTanggal" class="font-medium text-slate-700">-</span></p>
               </div>
             </div>
-            <div class="w-10 h-10 rounded-2xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
-            </div>
-          </div>
-        </div>
-      </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-        <div class="lg:col-span-7 bg-white rounded-3xl p-4 sm:p-6 border border-slate-200/80 shadow-xs">
-          <h3 class="text-sm font-bold text-slate-900">Grafik Dinamis Partisipasi per Kelas</h3>
-          <p class="text-xs text-slate-500 mb-3">Mengerjakan vs tidak mengerjakan per rombel</p>
-          <div class="h-56 sm:h-64"><canvas id="chartRombel"></canvas></div>
-        </div>
+            <p class="hidden md:block text-[13px] italic font-semibold" style="font-family:var(--font-display);color:var(--accent-text)">Pantau partisipasi, rapikan nilai, cetak laporan.</p>
 
-        <div class="lg:col-span-5 bg-white rounded-3xl p-4 sm:p-6 border border-slate-200/80 shadow-xs flex flex-col justify-between">
-          <div>
-            <h3 class="text-sm font-bold text-slate-900">Komposisi Status Keseluruhan</h3>
-            <p class="text-xs text-slate-500 mb-2">Proporsi ketuntasan pengerjaan</p>
-          </div>
-          <div class="h-52 flex items-center justify-center"><canvas id="chartDonut"></canvas></div>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-        <div class="lg:col-span-6 bg-white rounded-3xl p-4 sm:p-6 border border-slate-200/80 shadow-xs">
-          <h3 class="text-sm font-bold text-slate-900">Rata-rata Nilai 14 Mata Pelajaran</h3>
-          <p class="text-xs text-slate-500 mb-3">Perbandingan skor rata-rata antar mapel</p>
-          <div class="h-56 sm:h-60"><canvas id="chartMapelCompare"></canvas></div>
-        </div>
-
-        <div class="lg:col-span-6 bg-white rounded-3xl p-4 sm:p-6 border border-slate-200/80 shadow-xs">
-          <div class="flex items-center justify-between gap-2 mb-3">
-            <div>
-              <h3 class="text-sm font-bold text-slate-900">Analisis Butir Soal (% Benar)</h3>
-              <p class="text-xs text-slate-500">Daya serap murid per nomor soal</p>
-            </div>
-            <span id="soalCountBadge" class="text-[11px] font-bold bg-emerald-50 text-[#0F6E48] px-2.5 py-1 rounded-full shrink-0">0 Soal</span>
-          </div>
-          <div class="h-56 sm:h-60"><canvas id="chartSoal"></canvas></div>
-        </div>
-      </div>
-
-      <div id="rekapTableSection" class="bg-white rounded-3xl p-4 sm:p-6 border border-slate-200/80 shadow-xs">
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
-          <div class="flex items-center gap-2.5">
-            <span class="w-8 h-8 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-            </span>
-            <div>
-              <div class="flex items-center gap-2">
-                <h3 class="text-sm sm:text-base font-extrabold text-slate-900">Daftar Murid Belum Mengerjakan</h3>
-                <span id="missingBadgeCount" class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-rose-100 text-rose-700">0</span>
+            <div class="flex items-center gap-2.5">
+              <span class="avatar" aria-hidden="true"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg></span>
+              <div class="leading-tight">
+                <p class="text-[11px] text-slate-500 mb-0.5">Masuk sebagai</p>
+                <span id="activeRoleBadge" class="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-[#0F6E48]">GURU MAPEL</span>
               </div>
-              <p class="text-[11px] text-slate-500">Menampilkan khusus murid yang belum menyetor jawaban pada filter aktif</p>
+            </div>
+          </header>
+
+          <!-- ======================================================= -->
+          <!-- VIEW A: DASHBOARD UTAMA (GURU MAPEL / PANITIA / ADMIN)  -->
+          <!-- ======================================================= -->
+          <div id="view-DASHBOARD_PANITIA" class="space-y-4 no-print">
+
+            <!-- Hero + panel filter -->
+            <section class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+              <div class="hero xl:col-span-8 p-5 sm:p-7 flex flex-col justify-between gap-6">
+                <svg class="hero-art" viewBox="0 0 800 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+                  <defs>
+                    <linearGradient id="heroSky" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0" stop-color="#0a1a5c"/><stop offset=".5" stop-color="#4a2a9a"/><stop offset=".82" stop-color="#e8803a"/><stop offset="1" stop-color="#ffd27a"/>
+                    </linearGradient>
+                    <radialGradient id="heroSun" cx=".70" cy=".57" r=".36">
+                      <stop offset="0" stop-color="#fff0b8" stop-opacity=".95"/><stop offset="1" stop-color="#ffb35a" stop-opacity="0"/>
+                    </radialGradient>
+                  </defs>
+                  <rect width="800" height="300" fill="url(#heroSky)"/>
+                  <rect width="800" height="300" fill="url(#heroSun)"/>
+                  <g fill="#fff" opacity=".7"><circle cx="470" cy="34" r="1.3"/><circle cx="560" cy="58" r="1"/><circle cx="650" cy="28" r="1.4"/><circle cx="720" cy="70" r="1"/><circle cx="610" cy="96" r=".9"/><circle cx="515" cy="84" r=".9"/></g>
+                  <circle cx="560" cy="170" r="28" fill="#ffe6a0" opacity=".92"/>
+                  <path d="M0 214 C90 170 170 196 260 178 S430 150 520 176 S690 160 800 186 V300 H0Z" fill="#23548f" opacity=".75"/>
+                  <path d="M0 240 C110 204 210 232 320 214 S520 190 620 214 S740 214 800 206 V300 H0Z" fill="#116a74"/>
+                  <!-- siluet gedung sekolah -->
+                  <g fill="#05222c">
+                    <rect x="650" y="178" width="76" height="36"/><path d="M642 180 L688 158 L734 180Z"/><rect x="684" y="146" width="2.4" height="14"/><path d="M686.4 146 L698 150 L686.4 154Z" fill="#fd9512"/>
+                  </g>
+                  <g fill="#ffcf6b"><rect x="658" y="188" width="8" height="9"/><rect x="672" y="188" width="8" height="9"/><rect x="696" y="188" width="8" height="9"/><rect x="710" y="188" width="8" height="9"/></g>
+                  <rect x="684" y="196" width="10" height="18" fill="#ffcf6b" opacity=".85"/>
+                  <path d="M0 268 C130 238 260 268 400 252 S650 244 800 262 V300 H0Z" fill="#0a3d4a"/>
+                  <path d="M0 292 C160 270 300 290 460 280 S700 276 800 288 V300 H0Z" fill="#06262f"/>
+                </svg>
+
+                <div class="max-w-xl">
+                  <h1 class="hero-title text-3xl sm:text-[40px]">Portal Asesmen 14 Mapel</h1>
+                  <p class="text-sm sm:text-base font-semibold mt-2.5" style="color:#cfe0ff">SMP Eka Sakti — Kampus Birrul Walidain</p>
+                  <div class="hero-values mt-4"><span>Partisipasi terpantau</span><span>Nilai terekap</span><span>Leger siap cetak</span></div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2.5">
+                  <button id="btnOpenLoginModal" onclick="openLoginModal()" class="btn btn-primary inline-flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                    <span>Login Admin / Panitia</span>
+                  </button>
+
+                  <button id="btnLogoutRole" onclick="logoutToTeacherMode()" class="hidden btn btn-danger-soft inline-flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+                    <span>Keluar Mode Pengelola</span>
+                  </button>
+
+                  <a id="panitiaDownloadBtn" href="#" target="_blank" class="hidden btn btn-success inline-flex items-center justify-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    <span>Unduh Rekap Excel (.xlsx)</span>
+                  </a>
+                </div>
+              </div>
+
+              <!-- Panel filter -->
+              <div class="glass xl:col-span-4 p-4 sm:p-5 flex flex-col justify-center">
+                <div class="flex items-center gap-2.5 mb-4">
+                  <span class="panel-icon"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4h18l-7 8v6l-4 2v-8L3 4z"/></svg></span>
+                  <div>
+                    <h3 class="panel-title">Filter data</h3>
+                    <p class="panel-sub">Berlaku untuk kartu, grafik, dan tabel</p>
+                  </div>
+                </div>
+
+                <div class="mb-4">
+                  <label class="field-label" for="pMapelFilter">Mata Pelajaran (14 Mapel)</label>
+                  <select id="pMapelFilter" onchange="updateDashboard()" class="field">
+                    <option value="ALL">Semua Mata Pelajaran (14 Mapel)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <span class="field-label">Filter Jenjang Kelas</span>
+                  <div class="grid grid-cols-4 gap-1.5">
+                    <button onclick="setJenjangFilter('ALL')" id="jenjangPill-ALL" class="jenjang-pill py-2 px-2 rounded-xl text-xs font-bold bg-[#0F6E48] text-white transition text-center">Semua</button>
+                    <button onclick="setJenjangFilter('7')" id="jenjangPill-7" class="jenjang-pill py-2 px-2 rounded-xl text-xs font-semibold bg-[#F3F6F4] text-slate-700 transition text-center">Kls 7</button>
+                    <button onclick="setJenjangFilter('8')" id="jenjangPill-8" class="jenjang-pill py-2 px-2 rounded-xl text-xs font-semibold bg-[#F3F6F4] text-slate-700 transition text-center">Kls 8</button>
+                    <button onclick="setJenjangFilter('9')" id="jenjangPill-9" class="jenjang-pill py-2 px-2 rounded-xl text-xs font-semibold bg-[#F3F6F4] text-slate-700 transition text-center">Kls 9</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- 4 kartu statistik gradasi -->
+            <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+
+              <article class="stat-card" style="--g1:rgba(6,96,188,.96);--g2:rgba(0,44,140,.78);--bd:rgba(90,175,255,.65);--glow:rgba(3,123,233,.8);--ic-bg:linear-gradient(135deg,#2aa0ff,#0560d8);--spark:#9bd6ff">
+                <svg class="stat-spark" viewBox="0 0 92 34" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 26 C12 24 14 12 24 14 S38 28 48 20 S62 6 72 10 S84 14 90 4"/></svg>
+                <div class="flex items-center gap-3">
+                  <span class="stat-icon"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg></span>
+                  <div class="min-w-0">
+                    <h3 class="stat-label">Partisipasi Asesmen</h3>
+                    <p id="p-pct" class="stat-value">0.0%</p>
+                  </div>
+                </div>
+                <div class="stat-foot">
+                  <span id="p-jenjangBadge" class="stat-tag mb-2">Semua Kelas</span>
+                  <p class="stat-sub mb-2.5">
+                    <strong id="p-done" class="text-white">0</strong> dari <strong id="p-total" class="text-white">0</strong> entri asesmen telah dikerjakan.
+                  </p>
+                  <div class="stat-bar-track mb-2">
+                    <div id="p-progressBar" class="h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                  </div>
+                  <div class="flex justify-between stat-sub">
+                    <span>Rata-rata: <strong id="p-avgScore" class="text-white">0</strong></span>
+                    <span>Belum Tes: <strong id="p-missingCount" style="color:#ffe08a">0</strong></span>
+                  </div>
+                </div>
+              </article>
+
+              <article class="stat-card" style="--g1:rgba(2,108,99,.96);--g2:rgba(2,54,74,.80);--bd:rgba(40,230,185,.55);--glow:rgba(26,223,172,.6);--ic-bg:linear-gradient(135deg,#2ef0c2,#0a9c7f);--spark:#7ff7d9">
+                <svg class="stat-spark" viewBox="0 0 92 34" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 28 C10 22 16 24 24 16 S38 18 46 12 S62 14 70 8 S84 6 90 2"/></svg>
+                <div class="flex items-center gap-3">
+                  <span class="stat-icon"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg></span>
+                  <div class="min-w-0">
+                    <h3 class="stat-label">Nilai Tertinggi</h3>
+                    <p id="stat-maxVal" class="stat-value">0</p>
+                  </div>
+                </div>
+                <div class="stat-foot min-w-0">
+                  <p id="stat-maxName" class="text-[13px] font-bold text-white truncate">-</p>
+                  <p id="stat-maxClass" class="stat-sub truncate">-</p>
+                </div>
+              </article>
+
+              <article class="stat-card" style="--g1:rgba(146,84,12,.97);--g2:rgba(96,46,8,.82);--bd:rgba(253,160,40,.62);--glow:rgba(253,149,18,.55);--ic-bg:linear-gradient(135deg,#ffb23d,#e0700a);--spark:#ffd08a">
+                <svg class="stat-spark" viewBox="0 0 92 34" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 8 C12 10 16 22 26 20 S40 8 50 16 S66 28 76 22 S86 18 90 26"/></svg>
+                <div class="flex items-center gap-3">
+                  <span class="stat-icon"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6"/></svg></span>
+                  <div class="min-w-0">
+                    <h3 class="stat-label">Nilai Terendah</h3>
+                    <p id="stat-minVal" class="stat-value">0</p>
+                  </div>
+                </div>
+                <div class="stat-foot min-w-0">
+                  <p id="stat-minName" class="text-[13px] font-bold text-white truncate">-</p>
+                  <p id="stat-minClass" class="stat-sub truncate">-</p>
+                </div>
+              </article>
+
+              <article class="stat-card" style="--g1:rgba(176,24,112,.96);--g2:rgba(84,14,114,.82);--bd:rgba(255,80,165,.6);--glow:rgba(249,48,152,.55);--ic-bg:linear-gradient(135deg,#ff5fb0,#c01a78);--spark:#ffa8d6">
+                <svg class="stat-spark" viewBox="0 0 92 34" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 20 C10 12 18 24 28 16 S44 6 52 18 S68 26 76 14 S86 10 90 16"/></svg>
+                <div class="flex items-center gap-3">
+                  <span class="stat-icon"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></span>
+                  <div class="min-w-0">
+                    <h3 class="stat-label">Tidak Mengerjakan</h3>
+                    <p id="stat-missingVal" class="stat-value">0</p>
+                  </div>
+                </div>
+                <div class="stat-foot">
+                  <p class="stat-sub">Murid belum setor jawaban</p>
+                  <button onclick="scrollToMissing()" class="stat-link mt-1.5 inline-block">Lihat daftar di bawah &darr;</button>
+                </div>
+              </article>
+            </section>
+
+            <!-- Grafik + panel kanan -->
+            <section class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+
+              <div class="xl:col-span-8 grid grid-cols-1 md:grid-cols-12 gap-4">
+                <div class="glass md:col-span-7 p-4 sm:p-5">
+                  <div class="flex items-center gap-2.5 mb-3">
+                    <span class="panel-icon" style="--rgb:30,130,252;--ic:#7cc4ff"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg></span>
+                    <div>
+                      <h3 class="panel-title">Grafik Dinamis Partisipasi per Kelas</h3>
+                      <p class="panel-sub">Mengerjakan vs tidak mengerjakan per rombel</p>
+                    </div>
+                  </div>
+                  <div class="relative h-56 sm:h-64"><canvas id="chartRombel"></canvas></div>
+                </div>
+
+                <div class="glass md:col-span-5 p-4 sm:p-5 flex flex-col">
+                  <div class="flex items-center gap-2.5 mb-2">
+                    <span class="panel-icon" style="--rgb:26,223,172;--ic:#6ff5d4"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"/><path stroke-linecap="round" stroke-linejoin="round" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z"/></svg></span>
+                    <div>
+                      <h3 class="panel-title">Komposisi Status Keseluruhan</h3>
+                      <p class="panel-sub">Proporsi ketuntasan pengerjaan</p>
+                    </div>
+                  </div>
+                  <div class="relative h-52 sm:h-60 flex items-center justify-center"><canvas id="chartDonut"></canvas></div>
+                </div>
+
+                <div class="glass md:col-span-12 p-4 sm:p-5">
+                  <div class="flex items-center gap-2.5 mb-3">
+                    <span class="panel-icon" style="--rgb:153,66,253;--ic:#d2a5ff"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg></span>
+                    <div>
+                      <h3 class="panel-title">Rata-rata Nilai 14 Mata Pelajaran</h3>
+                      <p class="panel-sub">Perbandingan skor rata-rata antar mapel</p>
+                    </div>
+                  </div>
+                  <div class="relative h-56 sm:h-60"><canvas id="chartMapelCompare"></canvas></div>
+                </div>
+
+                <div class="glass md:col-span-12 p-4 sm:p-5">
+                  <div class="flex items-center justify-between gap-2 mb-3">
+                    <div class="flex items-center gap-2.5">
+                      <span class="panel-icon" style="--rgb:253,149,18;--ic:#ffc46b"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4M7 20h10a2 2 0 002-2V6a2 2 0 00-2-2H7a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg></span>
+                      <div>
+                        <h3 class="panel-title">Analisis Butir Soal (% Benar)</h3>
+                        <p class="panel-sub">Daya serap murid per nomor soal</p>
+                      </div>
+                    </div>
+                    <span id="soalCountBadge" class="count-pill shrink-0">0 Soal</span>
+                  </div>
+                  <div class="relative h-56 sm:h-60"><canvas id="chartSoal"></canvas></div>
+                </div>
+              </div>
+
+              <!-- Panel kanan -->
+              <aside class="xl:col-span-4 space-y-4 xl:sticky xl:top-4">
+
+                <div class="glass p-4 sm:p-5">
+                  <div class="flex items-center justify-between gap-2 mb-1">
+                    <div class="flex items-center gap-2.5">
+                      <span class="panel-icon" style="--rgb:56,189,248;--ic:#7dd3fc"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg></span>
+                      <h3 class="panel-title">Informasi & Audit</h3>
+                    </div>
+                  </div>
+                  <ul>
+                    <li class="info-row" style="--ic-bg:linear-gradient(135deg,#38bdf8,#0369a1);--glow:rgba(56,189,248,.6)">
+                      <span class="info-ic"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536M9 13l6.768-6.768a2.5 2.5 0 013.536 3.536L12.536 16.5 8 17.5l1-4.5z"/></svg></span>
+                      <div class="min-w-0"><p class="info-title">Auto-Match Typo</p><p class="info-sub">Nama dicocokkan otomatis</p></div>
+                      <strong id="stat-fuzzyCount" class="info-val">0</strong>
+                    </li>
+                    <li class="info-row" style="--ic-bg:linear-gradient(135deg,#ffb23d,#e0700a);--glow:rgba(253,149,18,.55)">
+                      <span class="info-ic"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg></span>
+                      <div class="min-w-0"><p class="info-title">Salah Pilih Kelas</p><p class="info-sub">Perlu dicek manual</p></div>
+                      <strong id="stat-wrongClassCount" class="info-val" style="color:#fcd34d">0</strong>
+                    </li>
+                    <li class="info-row" style="--ic-bg:linear-gradient(135deg,#2ef0c2,#0a9c7f);--glow:rgba(26,223,172,.55)">
+                      <span class="info-ic"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/></svg></span>
+                      <div class="min-w-0"><p class="info-title">Master Dapodik</p><p class="info-sub">Total murid terdaftar</p></div>
+                      <span class="ml-auto text-right"><strong id="stat-masterTotal" class="info-val">0</strong> <span class="info-sub">murid</span></span>
+                    </li>
+                  </ul>
+                </div>
+
+                <div class="glass p-4 sm:p-5">
+                  <div class="flex items-center gap-2.5 mb-3">
+                    <span class="panel-icon" style="--rgb:153,66,253;--ic:#d2a5ff"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></span>
+                    <h3 class="panel-title">Cara membaca grafik</h3>
+                  </div>
+                  <ul class="space-y-2.5 text-[12.5px] text-slate-600">
+                    <li class="flex items-center gap-2.5"><span class="legend-dot" style="background:#1adfac"></span>Butir soal dengan 70% atau lebih benar</li>
+                    <li class="flex items-center gap-2.5"><span class="legend-dot" style="background:#fbbf24"></span>Butir soal dengan 45–69% benar</li>
+                    <li class="flex items-center gap-2.5"><span class="legend-dot" style="background:#fb7185"></span>Butir soal di bawah 45% benar</li>
+                    <li class="flex items-center gap-2.5"><span class="legend-dot" style="background:linear-gradient(135deg,#1e82fc,#9942fd)"></span>Warna per mapel pada grafik rata-rata nilai</li>
+                  </ul>
+                </div>
+
+                <div class="glass p-4 sm:p-5">
+                  <div class="flex items-center gap-2.5 mb-3">
+                    <span class="panel-icon" style="--rgb:253,149,18;--ic:#ffc46b"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg></span>
+                    <h3 class="panel-title">Akses cepat</h3>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2.5">
+                    <button type="button" onclick="scrollToMissing()" class="quick-tile">
+                      <svg class="w-5 h-5" style="color:#fb7185" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                      Murid belum tes
+                    </button>
+                    <button type="button" onclick="copyMissingToClipboard()" class="quick-tile">
+                      <svg class="w-5 h-5" style="color:#1adfac" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
+                      Salin daftar (WA)
+                    </button>
+                  </div>
+                </div>
+
+              </aside>
+            </section>
+
+            <!-- Tabel murid belum mengerjakan -->
+            <div id="rekapTableSection" class="glass p-4 sm:p-6">
+              <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+                <div class="flex items-center gap-2.5">
+                  <span class="panel-icon" style="--rgb:244,63,94;--ic:#fda4af;width:34px;height:34px"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg></span>
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <h3 class="panel-title" style="font-size:15px">Daftar Murid Belum Mengerjakan</h3>
+                      <span id="missingBadgeCount" class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-rose-100 text-rose-700">0</span>
+                    </div>
+                    <p class="panel-sub">Menampilkan khusus murid yang belum menyetor jawaban pada filter aktif</p>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                  <input type="text" id="pSearch" onkeyup="renderPanitiaTable()" placeholder="Cari nama murid..." class="field field-pill" style="width:200px">
+                  <select id="pRombelSelect" onchange="renderPanitiaTable()" class="field field-pill" style="width:auto">
+                    <option value="ALL">Semua Rombel</option>
+                  </select>
+                  <button onclick="copyMissingToClipboard()" class="btn btn-danger inline-flex items-center gap-1.5 rounded-full">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
+                    <span>Salin Daftar (WA)</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="overflow-x-auto">
+                <table class="data-table w-full text-left border-collapse">
+                  <thead>
+                    <tr class="border-b border-slate-100">
+                      <th class="py-3 px-2 sm:px-3">No Absen & Nama Lengkap</th>
+                      <th class="py-3 px-2 sm:px-3 hidden sm:table-cell">Rombel</th>
+                      <th class="py-3 px-2 sm:px-3 hidden md:table-cell">Mata Pelajaran</th>
+                      <th class="py-3 px-2 sm:px-3 hidden lg:table-cell">NISN</th>
+                      <th class="py-3 px-2 sm:px-3 text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="panitiaTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+                </table>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- ======================================================= -->
+          <!-- VIEW B: MATRIKS KELAS & PRINT OUT BER-KOP SURAT         -->
+          <!-- ======================================================= -->
+          <div id="view-MATRIKS_MAPEL" class="hidden space-y-4">
+            <div id="matriksCard" class="glass p-4 sm:p-6">
+
+              <div id="printKopSurat" class="hidden mb-4">
+                <div class="text-center border-b-4 border-double border-slate-900 pb-2.5">
+                  <p class="text-xs font-bold tracking-widest text-slate-700 uppercase">Yayasan Pendidikan Eka Sakti</p>
+                  <h1 class="text-xl font-extrabold text-slate-900 tracking-wide">SMP EKA SAKTI</h1>
+                  <h2 class="text-sm font-bold text-slate-800">KAMPUS BIRRUL WALIDAIN</h2>
+                  <p class="text-[11px] italic text-slate-600">Alamat: Jl. Raya SMP Eka Sakti, Kampus Birrul Walidain</p>
+                </div>
+                <div class="text-center mt-3 mb-2">
+                  <h3 class="text-sm font-extrabold uppercase underline">LEGER REKAPITULASI NILAI 14 MATA PELAJARAN</h3>
+                  <p id="printSubTitle" class="text-xs font-semibold text-slate-700 mt-0.5">Jenjang / Rombel: Semua Kelas • Tahun Ajaran: 2026 / 2027</p>
+                </div>
+              </div>
+
+              <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5 no-print">
+                <div class="flex items-center gap-3">
+                  <span class="panel-icon" style="--rgb:3,123,233;--ic:#7cc4ff;width:38px;height:38px"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 14h18M10 3v18M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z"/></svg></span>
+                  <div>
+                    <span class="count-pill">Leger Terpadu 14 Mapel</span>
+                    <h2 class="panel-title mt-1.5" style="font-size:17px">Matriks Nilai per Kelas</h2>
+                    <p class="panel-sub">Pilih jenjang atau rombel spesifik, lalu klik Print Out untuk mencetak leger ber-kop surat.</p>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                  <select id="matriksJenjang" onchange="onMatriksJenjangChange()" class="field field-pill" style="width:auto">
+                    <option value="7">Jenjang Kelas 7</option>
+                    <option value="8">Jenjang Kelas 8</option>
+                    <option value="9">Jenjang Kelas 9</option>
+                    <option value="ALL">Semua Jenjang</option>
+                  </select>
+
+                  <select id="matriksRombel" onchange="renderMatriksTable()" class="field field-pill" style="width:auto">
+                    <option value="ALL">Semua Rombel</option>
+                  </select>
+
+                  <input type="text" id="matriksSearch" onkeyup="renderMatriksTable()" placeholder="Cari nama murid..." class="field field-pill" style="width:190px">
+
+                  <button onclick="printMatriksBerKop()" class="btn btn-primary inline-flex items-center gap-2 rounded-full">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                    <span>Print Out (Kop Surat)</span>
+                  </button>
+                </div>
+              </div>
+
+              <div id="matriksScrollBox" class="overflow-x-auto border border-slate-200/80 rounded-2xl">
+                <table class="w-full text-left border-collapse text-xs whitespace-nowrap">
+                  <thead>
+                    <tr id="matriksHeadRow" class="bg-[#0F6E48] text-white font-bold uppercase text-[10px]"></tr>
+                  </thead>
+                  <tbody id="matriksBody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+
+              <div id="printFooterTtd" class="hidden justify-between items-start mt-6 pt-2 text-xs text-slate-800">
+                <div>
+                  <p class="font-semibold">Keterangan:</p>
+                  <p>• Tanda <strong class="text-rose-700">0*</strong> menandakan murid belum mengerjakan asesmen pada mapel terkait.</p>
+                  <p>• Tanda <strong>-</strong> menandakan nilai mapel terkait belum diunggah ke sistem.</p>
+                </div>
+                <div class="text-center pr-8">
+                  <p id="printTanggalTtd">Mengetahui,</p>
+                  <p class="font-bold">Ketua Panitia Asesmen / Kepala Sekolah</p>
+                  <div class="h-14"></div>
+                  <p class="font-bold underline">( ..................................................... )</p>
+                  <p class="text-[10px]">SMP Eka Sakti — Kampus Birrul Walidain</p>
+                </div>
+              </div>
+
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2">
-            <input type="text" id="pSearch" onkeyup="renderPanitiaTable()" placeholder="Cari nama murid..." class="bg-[#F8FAF9] border border-slate-200 rounded-2xl sm:rounded-full px-4 py-2 text-sm sm:text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#0F6E48]">
-            <select id="pRombelSelect" onchange="renderPanitiaTable()" class="bg-[#F8FAF9] border border-slate-200 rounded-2xl sm:rounded-full px-3.5 py-2 text-sm sm:text-xs font-semibold text-slate-700">
-              <option value="ALL">Semua Rombel</option>
-            </select>
-            <button onclick="copyMissingToClipboard()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition shadow-xs">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
-              <span>Salin Daftar (WA)</span>
-            </button>
+          <!-- ======================================================= -->
+          <!-- VIEW C: ADMIN INPUT & KELOLA UPLOAD MAPEL (KILAT)       -->
+          <!-- ======================================================= -->
+          <div id="view-ADMIN_INPUT" class="hidden max-w-3xl mx-auto space-y-4 no-print">
+            <div class="glass p-5 sm:p-8">
+              <span class="count-pill">Panel Khusus Admin IT • Mode Kilat</span>
+              <h2 class="panel-title mt-3" style="font-size:20px">Input & Olah Hasil Jawaban</h2>
+              <p class="text-xs text-slate-500 mt-1 mb-5">Unggah file ekspor MS Forms (.xlsx). File dibaca langsung di browser dan diproses dalam 2–4 detik menjadi tab sheet ber-kop surat resmi.</p>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mb-5">
+                <div>
+                  <label class="field-label" for="adminMapel">Mata Pelajaran</label>
+                  <select id="adminMapel" class="field">
+                    <option value="AUTO">Deteksi Otomatis</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label" for="adminJenjang">Target Jenjang</label>
+                  <select id="adminJenjang" class="field">
+                    <option value="7">Kelas VII (7)</option>
+                    <option value="8">Kelas VIII (8)</option>
+                    <option value="9">Kelas IX (9)</option>
+                    <option value="ALL">Semua Jenjang</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label" for="adminDupRule">Submit Ganda</label>
+                  <select id="adminDupRule" class="field">
+                    <option value="FIRST">Submit Pertama</option>
+                    <option value="HIGHEST">Nilai Tertinggi</option>
+                    <option value="LATEST">Submit Terakhir</option>
+                  </select>
+                </div>
+              </div>
+
+              <div onclick="document.getElementById('adminFileInput').click()" class="dropzone cursor-pointer rounded-3xl p-6 sm:p-8 text-center mb-5 transition">
+                <input type="file" id="adminFileInput" accept=".xlsx,.xls" class="hidden" onchange="updateAdminFileLabel()">
+                <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-[#0F6E48] mx-auto flex items-center justify-center mb-3">
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+                </div>
+                <p id="adminFileLabel" class="text-sm font-bold text-slate-800">Ketuk untuk memilih file jawaban (.xlsx)</p>
+                <p class="text-xs text-slate-500 mt-1">Otomatis menyaring kolom kosong & membuat tab sheet ber-kop surat</p>
+              </div>
+
+              <button id="btnAdminUpload" onclick="handleAdminUpload()" class="btn btn-primary btn-lg w-full">
+                Proses Cepat & Publikasikan
+              </button>
+
+              <div id="adminLoader" class="hidden text-center mt-5">
+                <div class="spinner inline-block animate-spin"></div>
+                <p id="adminLoaderText" class="text-xs font-semibold text-slate-600 mt-2">Membaca file Excel di browser...</p>
+              </div>
+            </div>
+
+            <div class="glass p-5 sm:p-8">
+              <div class="flex items-center justify-between gap-2 mb-4">
+                <div>
+                  <h3 class="panel-title" style="font-size:16px">Kelola & Hapus Data Ujian Terunggah</h3>
+                  <p class="text-xs text-slate-500 mt-0.5">Jika terjadi kesalahan upload nilai pada mapel/jenjang tertentu, hapus tab sheet tersebut di bawah ini lalu unggah ulang yang benar.</p>
+                </div>
+                <span id="uploadedCountBadge" class="count-pill shrink-0">0 Tab Sheet</span>
+              </div>
+
+              <div id="uploadedSheetsContainer" class="space-y-2.5"></div>
+            </div>
           </div>
-        </div>
 
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse">
-            <thead>
-              <tr class="border-b border-slate-100 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                <th class="py-3 px-2 sm:px-3">No Absen & Nama Lengkap</th>
-                <th class="py-3 px-2 sm:px-3 hidden sm:table-cell">Rombel</th>
-                <th class="py-3 px-2 sm:px-3 hidden md:table-cell">Mata Pelajaran</th>
-                <th class="py-3 px-2 sm:px-3 hidden lg:table-cell">NISN</th>
-                <th class="py-3 px-2 sm:px-3 text-right">Status</th>
-              </tr>
-            </thead>
-            <tbody id="panitiaTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
-          </table>
-        </div>
-      </div>
+          <!-- ======================================================= -->
+          <!-- VIEW D: ADMIN PENGATURAN SISTEM                         -->
+          <!-- ======================================================= -->
+          <div id="view-ADMIN_SETTINGS" class="hidden max-w-3xl mx-auto no-print">
+            <div class="glass p-5 sm:p-8 space-y-5">
+              <div>
+                <span class="count-pill">Konfigurasi Sistem</span>
+                <h2 class="panel-title mt-3" style="font-size:20px">Pengaturan Mesin Rekap</h2>
+              </div>
 
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="field-label" for="setFuzzy">Toleransi Kemiripan Nama (%)</label>
+                  <input type="number" id="setFuzzy" value="82" min="60" max="100" class="field" style="font-size:15px;font-weight:600">
+                </div>
+                <div>
+                  <label class="field-label" for="setTahun">Tahun Ajaran di Kop Surat</label>
+                  <input type="text" id="setTahun" value="2026 / 2027" class="field" style="font-size:15px;font-weight:600">
+                </div>
+              </div>
+
+              <div class="p-4 rounded-2xl bg-[#F8FAF9] border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <p class="text-xs font-bold text-slate-800">Database Google Sheets</p>
+                  <p class="text-[11px] text-slate-500">Buka spreadsheet master untuk melihat seluruh tab sheet per mapel.</p>
+                </div>
+                <a id="settingsSheetLink" href="#" target="_blank" class="btn btn-glass text-center">
+                  Buka Spreadsheet
+                </a>
+              </div>
+
+              <div class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+                <button onclick="saveSettings(false)" class="btn btn-primary btn-lg w-full sm:w-auto">
+                  Simpan Pengaturan
+                </button>
+                <button onclick="saveSettings(true)" class="btn btn-danger-soft btn-lg w-full sm:w-auto">
+                  Reset / Hapus Semua Sheet Ujian
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </main>
     </div>
-
-    <!-- ======================================================= -->
-    <!-- VIEW B: MATRIKS KELAS & PRINT OUT BER-KOP SURAT         -->
-    <!-- ======================================================= -->
-    <div id="view-MATRIKS_MAPEL" class="hidden space-y-4">
-      <div id="matriksCard" class="bg-white rounded-3xl p-4 sm:p-6 border border-slate-200/80 shadow-xs">
-        
-        <div id="printKopSurat" class="hidden mb-4">
-          <div class="text-center border-b-4 border-double border-slate-900 pb-2.5">
-            <p class="text-xs font-bold tracking-widest text-slate-700 uppercase">Yayasan Pendidikan Eka Sakti</p>
-            <h1 class="text-xl font-extrabold text-slate-900 tracking-wide">SMP EKA SAKTI</h1>
-            <h2 class="text-sm font-bold text-slate-800">KAMPUS BIRRUL WALIDAIN</h2>
-            <p class="text-[11px] italic text-slate-600">Alamat: Jl. Raya SMP Eka Sakti, Kampus Birrul Walidain</p>
-          </div>
-          <div class="text-center mt-3 mb-2">
-            <h3 class="text-sm font-extrabold uppercase underline">LEGER REKAPITULASI NILAI 14 MATA PELAJARAN</h3>
-            <p id="printSubTitle" class="text-xs font-semibold text-slate-700 mt-0.5">Jenjang / Rombel: Semua Kelas • Tahun Ajaran: 2026 / 2027</p>
-          </div>
-        </div>
-
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5 no-print">
-          <div>
-            <span class="text-[10px] font-bold uppercase tracking-wider text-[#0F6E48] bg-emerald-50 px-3 py-1 rounded-full">Leger Terpadu 14 Mapel</span>
-            <h2 class="text-base sm:text-lg font-extrabold text-slate-900 mt-1.5">Matriks Nilai per Kelas</h2>
-            <p class="text-xs text-slate-500">Pilih jenjang atau rombel spesifik, lalu klik Print Out untuk mencetak leger ber-kop surat.</p>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-2">
-            <select id="matriksJenjang" onchange="onMatriksJenjangChange()" class="bg-[#F8FAF9] border border-slate-200 rounded-2xl sm:rounded-full px-3.5 py-2 text-xs font-bold text-slate-700">
-              <option value="7">Jenjang Kelas 7</option>
-              <option value="8">Jenjang Kelas 8</option>
-              <option value="9">Jenjang Kelas 9</option>
-              <option value="ALL">Semua Jenjang</option>
-            </select>
-
-            <select id="matriksRombel" onchange="renderMatriksTable()" class="bg-[#F8FAF9] border border-slate-200 rounded-2xl sm:rounded-full px-3.5 py-2 text-xs font-bold text-slate-700">
-              <option value="ALL">Semua Rombel</option>
-            </select>
-
-            <input type="text" id="matriksSearch" onkeyup="renderMatriksTable()" placeholder="Cari nama murid..." class="bg-[#F8FAF9] border border-slate-200 rounded-2xl sm:rounded-full px-4 py-2 text-xs font-medium">
-
-            <button onclick="printMatriksBerKop()" class="inline-flex items-center gap-2 bg-[#0F6E48] hover:bg-[#0B5537] text-white text-xs font-bold px-4 py-2.5 rounded-2xl sm:rounded-full transition shadow-xs">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-              <span>Print Out (Kop Surat)</span>
-            </button>
-          </div>
-        </div>
-
-        <div id="matriksScrollBox" class="overflow-x-auto border border-slate-200/80 rounded-2xl">
-          <table class="w-full text-left border-collapse text-xs whitespace-nowrap">
-            <thead>
-              <tr id="matriksHeadRow" class="bg-[#0F6E48] text-white font-bold uppercase text-[10px]"></tr>
-            </thead>
-            <tbody id="matriksBody" class="divide-y divide-slate-100"></tbody>
-          </table>
-        </div>
-
-        <div id="printFooterTtd" class="hidden justify-between items-start mt-6 pt-2 text-xs text-slate-800">
-          <div>
-            <p class="font-semibold">Keterangan:</p>
-            <p>• Tanda <strong class="text-rose-700">0*</strong> menandakan murid belum mengerjakan asesmen pada mapel terkait.</p>
-            <p>• Tanda <strong>-</strong> menandakan nilai mapel terkait belum diunggah ke sistem.</p>
-          </div>
-          <div class="text-center pr-8">
-            <p id="printTanggalTtd">Mengetahui,</p>
-            <p class="font-bold">Ketua Panitia Asesmen / Kepala Sekolah</p>
-            <div class="h-14"></div>
-            <p class="font-bold underline">( ..................................................... )</p>
-            <p class="text-[10px]">SMP Eka Sakti — Kampus Birrul Walidain</p>
-          </div>
-        </div>
-
-      </div>
-    </div>
-
-    <!-- ======================================================= -->
-    <!-- VIEW C: ADMIN INPUT & KELOLA UPLOAD MAPEL (KILAT)       -->
-    <!-- ======================================================= -->
-    <div id="view-ADMIN_INPUT" class="hidden max-w-3xl mx-auto space-y-5 no-print">
-      <div class="bg-white rounded-3xl p-5 sm:p-8 border border-slate-200/80 shadow-xs">
-        <span class="text-[11px] font-bold uppercase tracking-wider text-[#0F6E48] bg-emerald-50 px-3 py-1 rounded-full">Panel Khusus Admin IT • Mode Kilat</span>
-        <h2 class="text-lg sm:text-xl font-extrabold text-slate-900 mt-2">Input & Olah Hasil Jawaban</h2>
-        <p class="text-xs text-slate-500 mt-1 mb-5">Unggah file ekspor MS Forms (.xlsx). File dibaca langsung di browser dan diproses dalam 2–4 detik menjadi tab sheet ber-kop surat resmi.</p>
-
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mb-5">
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1.5">Mata Pelajaran</label>
-            <select id="adminMapel" class="w-full bg-[#F8FAF9] border border-slate-200 rounded-2xl px-3.5 py-3 text-sm sm:text-xs font-bold text-slate-800">
-              <option value="AUTO">Deteksi Otomatis</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1.5">Target Jenjang</label>
-            <select id="adminJenjang" class="w-full bg-[#F8FAF9] border border-slate-200 rounded-2xl px-3.5 py-3 text-sm sm:text-xs font-bold text-slate-800">
-              <option value="7">Kelas VII (7)</option>
-              <option value="8">Kelas VIII (8)</option>
-              <option value="9">Kelas IX (9)</option>
-              <option value="ALL">Semua Jenjang</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1.5">Submit Ganda</label>
-            <select id="adminDupRule" class="w-full bg-[#F8FAF9] border border-slate-200 rounded-2xl px-3.5 py-3 text-sm sm:text-xs font-bold text-slate-800">
-              <option value="FIRST">Submit Pertama</option>
-              <option value="HIGHEST">Nilai Tertinggi</option>
-              <option value="LATEST">Submit Terakhir</option>
-            </select>
-          </div>
-        </div>
-
-        <div onclick="document.getElementById('adminFileInput').click()" class="cursor-pointer border-2 border-dashed border-emerald-600/35 hover:border-[#0F6E48] bg-emerald-50/40 rounded-3xl p-6 sm:p-8 text-center mb-5 transition">
-          <input type="file" id="adminFileInput" accept=".xlsx,.xls" class="hidden" onchange="updateAdminFileLabel()">
-          <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-[#0F6E48] mx-auto flex items-center justify-center mb-3">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
-          </div>
-          <p id="adminFileLabel" class="text-sm font-bold text-slate-800">Ketuk untuk memilih file jawaban (.xlsx)</p>
-          <p class="text-xs text-slate-500 mt-1">Otomatis menyaring kolom kosong & membuat tab sheet ber-kop surat</p>
-        </div>
-
-        <button id="btnAdminUpload" onclick="handleAdminUpload()" class="w-full bg-[#0F6E48] hover:bg-[#0B5537] text-white font-bold py-3.5 rounded-2xl transition shadow-md shadow-emerald-900/15 text-sm">
-          Proses Cepat & Publikasikan
-        </button>
-
-        <div id="adminLoader" class="hidden text-center mt-5">
-          <div class="inline-block animate-spin rounded-full h-7 w-7 border-4 border-[#0F6E48] border-t-transparent"></div>
-          <p id="adminLoaderText" class="text-xs font-semibold text-slate-600 mt-2">Membaca file Excel di browser...</p>
-        </div>
-      </div>
-
-      <div class="bg-white rounded-3xl p-5 sm:p-8 border border-slate-200/80 shadow-xs">
-        <div class="flex items-center justify-between gap-2 mb-4">
-          <div>
-            <h3 class="text-base sm:text-lg font-extrabold text-slate-900">Kelola & Hapus Data Ujian Terunggah</h3>
-            <p class="text-xs text-slate-500 mt-0.5">Jika terjadi kesalahan upload nilai pada mapel/jenjang tertentu, hapus tab sheet tersebut di bawah ini lalu unggah ulang yang benar.</p>
-          </div>
-          <span id="uploadedCountBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-[#0F6E48] shrink-0">0 Tab Sheet</span>
-        </div>
-
-        <div id="uploadedSheetsContainer" class="space-y-2.5"></div>
-      </div>
-    </div>
-
-    <!-- ======================================================= -->
-    <!-- VIEW D: ADMIN PENGATURAN SISTEM                         -->
-    <!-- ======================================================= -->
-    <div id="view-ADMIN_SETTINGS" class="hidden max-w-3xl mx-auto no-print">
-      <div class="bg-white rounded-3xl p-5 sm:p-8 border border-slate-200/80 shadow-xs space-y-5">
-        <div>
-          <span class="text-[11px] font-bold uppercase tracking-wider text-[#0F6E48] bg-emerald-50 px-3 py-1 rounded-full">Konfigurasi Sistem</span>
-          <h2 class="text-lg sm:text-xl font-extrabold text-slate-900 mt-2">Pengaturan Mesin Rekap</h2>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1.5">Toleransi Kemiripan Nama (%)</label>
-            <input type="number" id="setFuzzy" value="82" min="60" max="100" class="w-full bg-[#F8FAF9] border border-slate-200 rounded-2xl px-4 py-3 text-base sm:text-sm font-semibold">
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1.5">Tahun Ajaran di Kop Surat</label>
-            <input type="text" id="setTahun" value="2026 / 2027" class="w-full bg-[#F8FAF9] border border-slate-200 rounded-2xl px-4 py-3 text-base sm:text-sm font-semibold">
-          </div>
-        </div>
-
-        <div class="p-4 rounded-2xl bg-[#F8FAF9] border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <p class="text-xs font-bold text-slate-800">Database Google Sheets</p>
-            <p class="text-[11px] text-slate-500">Buka spreadsheet master untuk melihat seluruh tab sheet per mapel.</p>
-          </div>
-          <a id="settingsSheetLink" href="#" target="_blank" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-xs font-bold text-slate-700 text-center">
-            Buka Spreadsheet
-          </a>
-        </div>
-
-        <div class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <button onclick="saveSettings(false)" class="w-full sm:w-auto px-6 py-3 rounded-2xl bg-[#0F6E48] text-white text-xs font-bold transition">
-            Simpan Pengaturan
-          </button>
-          <button onclick="saveSettings(true)" class="w-full sm:w-auto px-5 py-3 rounded-2xl bg-rose-50 text-rose-700 text-xs font-bold transition">
-            Reset / Hapus Semua Sheet Ujian
-          </button>
-        </div>
-      </div>
-    </div>
-
   </div>
+
+  <!-- ========================================================= -->
+  <!-- TEMA GRAFIK GELAP (skrip tambahan terpisah — tidak menyentuh -->
+  <!-- logika skrip utama di bawah; hanya mewarnai ulang Chart.js)  -->
+  <!-- ========================================================= -->
+  <script>
+    (function () {
+      var installed = false;
+
+      // gradasi bar (atas -> bawah) menggantikan warna hijau tua bawaan
+      var GRADS = {
+        '#0F6E48': ['#58f5d0', '#0fae8c'],   // sudah mengerjakan
+        '#F43F5E': ['#ff8aa0', '#e11d48']    // belum mengerjakan
+      };
+      // warna solid untuk array warna (donut & butir soal)
+      var SOLID = {
+        '#0F6E48': '#1adfac',
+        '#F43F5E': '#fb4a74',
+        '#F59E0B': '#fbbf24'
+      };
+      // palet per-mapel seperti referensi: biru, ungu, hijau-tosca, oranye, pink
+      var PALETTE = [
+        ['#6cb2ff', '#1e82fc'], ['#c590ff', '#9942fd'], ['#5ef0cf', '#12b896'],
+        ['#ffc15c', '#fd9512'], ['#ff7cbd', '#f93098']
+      ];
+
+      function gradient(chart, top, bottom) {
+        var a = chart.chartArea;
+        if (!a) return bottom;
+        var g = chart.ctx.createLinearGradient(0, a.top, 0, a.bottom);
+        g.addColorStop(0, top);
+        g.addColorStop(1, bottom);
+        return g;
+      }
+
+      var plugin = {
+        id: 'eksaktiDarkTheme',
+
+        beforeUpdate: function (chart) {
+          var id = chart.canvas && chart.canvas.id;
+          chart.data.datasets.forEach(function (ds) {
+            var bg = ds.backgroundColor;
+
+            if (id === 'chartMapelCompare' && typeof bg === 'string') {
+              ds.backgroundColor = function (c) {
+                var p = PALETTE[c.dataIndex % PALETTE.length];
+                return gradient(c.chart, p[0], p[1]);
+              };
+              return;
+            }
+            if (typeof bg === 'string') {
+              var g = GRADS[bg.toUpperCase()];
+              if (g) ds.backgroundColor = function (c) { return gradient(c.chart, g[0], g[1]); };
+            } else if (Array.isArray(bg)) {
+              ds.backgroundColor = bg.map(function (c) { return SOLID[String(c).toUpperCase()] || c; });
+            }
+          });
+        },
+
+        // angka total di tengah donut
+        afterDraw: function (chart) {
+          if (!chart.canvas || chart.canvas.id !== 'chartDonut') return;
+          var meta = chart.getDatasetMeta(0);
+          if (!meta || !meta.data || !meta.data[0]) return;
+          var total = (chart.data.datasets[0].data || []).reduce(function (a, b) { return a + (Number(b) || 0); }, 0);
+          var ctx = chart.ctx, x = meta.data[0].x, y = meta.data[0].y;
+          ctx.save();
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '800 26px "Plus Jakarta Sans", Inter, sans-serif';
+          ctx.fillText(String(total), x, y - 7);
+          ctx.fillStyle = '#a9b8e0';
+          ctx.font = '600 11px Inter, system-ui, sans-serif';
+          ctx.fillText('Total entri', x, y + 15);
+          ctx.restore();
+        }
+      };
+
+      function install() {
+        if (installed) return true;
+        if (typeof Chart === 'undefined') return false;
+        Chart.defaults.color = '#a9b8e0';
+        Chart.defaults.borderColor = 'rgba(110, 150, 255, .14)';
+        Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
+        Chart.defaults.plugins.legend.labels.usePointStyle = true;
+        Chart.defaults.plugins.legend.labels.boxWidth = 8;
+        var tt = Chart.defaults.plugins.tooltip;
+        tt.backgroundColor = 'rgba(4, 14, 52, .96)';
+        tt.borderColor = 'rgba(110, 160, 255, .45)';
+        tt.borderWidth = 1;
+        tt.titleColor = '#ffffff';
+        tt.bodyColor = '#dbe6ff';
+        tt.padding = 10;
+        tt.cornerRadius = 10;
+        Chart.register(plugin);
+        installed = true;
+        return true;
+      }
+
+      // didaftarkan lebih dulu daripada listener skrip utama, jadi tema siap sebelum grafik pertama dibuat
+      window.addEventListener('DOMContentLoaded', function () {
+        if (install()) return;
+        var t = setInterval(function () { if (install()) clearInterval(t); }, 40);
+      });
+    })();
+  </script>
 
   <script>
     // =========================================================================
